@@ -99,23 +99,26 @@
             slotsBox.appendChild(p);
         }
 
-        function renderSlots(slots) {
+        function renderSlots(slotDetails) {
             slotsBox.replaceChildren();
-            if (!slots.length) {
+            if (!slotDetails.length) {
                 showHint("No free slots for this day. Try another date.");
                 return;
             }
-            slots.forEach(function (slot) {
+            slotDetails.forEach(function (detail) {
                 var pill = document.createElement("button");
                 pill.type = "button";
                 pill.className = "slot-pill";
-                pill.textContent = slot;
-                if (slot === slotInput.value) {
+                pill.textContent = detail.label;
+                if (detail.time === slotInput.value) {
                     pill.classList.add("is-selected");
                 }
+                if (detail.remaining === 1) {
+                    pill.classList.add("slot-low");
+                }
                 pill.addEventListener("click", function () {
-                    slotInput.value = slot;
-                    selectedSlotText.textContent = "Selected slot: " + slot;
+                    slotInput.value = detail.time;
+                    selectedSlotText.textContent = "Selected slot: " + detail.time;
                     slotsBox.querySelectorAll(".slot-pill").forEach(function (other) {
                         other.classList.remove("is-selected");
                     });
@@ -147,7 +150,7 @@
                         showHint(result.body.error || "Could not load slots.");
                         return;
                     }
-                    renderSlots(result.body.slots || []);
+                    renderSlots(result.body.slot_details || []);
                 })
                 .catch(function () {
                     showHint("Could not load slots. Please try again.");

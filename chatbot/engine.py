@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from django.utils import timezone
 
 from appointments.models import Appointment
-from appointments.utils import get_available_slots
+from appointments.utils import get_slot_remaining_spots
 from clinic.models import Doctor, Specialty, Treatment
 
 AVAILABILITY_RE = re.compile(
@@ -188,14 +188,22 @@ def _booking_reply(kind, value):
     return {"reply": "\n".join(lines), "booking_url": None}
 
 
+def _slot_label(time, remaining):
+    return f"{time} (1 spot left)" if remaining == 1 else f"{time} ({remaining} spots left)"
+
+
+def _slots_text(remaining_spots):
+    return ", ".join(_slot_label(time, count) for time, count in remaining_spots.items())
+
+
 def _availability_reply(doctor, specialty, date_obj):
     pretty = _pretty_date(date_obj)
 
     if doctor:
-        slots = get_available_slots(doctor, date_obj)
-        if slots:
+        remaining_spots = get_slot_remaining_spots(doctor, date_obj)
+        if remaining_spots:
             return {
-                "reply": f"{doctor.name} is free on {pretty} at: {', '.join(slots)}.",
+                "reply": f"{doctor.name} is free on {pretty} at: {_slots_text(remaining_spots)}.",
                 "booking_url": f"/book/?doctor={doctor.pk}",
             }
         return {
@@ -210,10 +218,10 @@ def _availability_reply(doctor, specialty, date_obj):
         lines = [f"Free slots for {specialty.name} on {pretty}:"]
         any_slots = False
         for doc in Doctor.objects.filter(specialty=specialty).order_by("name"):
-            slots = get_available_slots(doc, date_obj)
-            if slots:
+            remaining_spots = get_slot_remaining_spots(doc, date_obj)
+            if remaining_spots:
                 any_slots = True
-                lines.append(f"\u2022 {doc.name}: {', '.join(slots)}")
+                lines.append(f"\u2022 {doc.name}: {_slots_text(remaining_spots)}")
             else:
                 lines.append(f"\u2022 {doc.name}: no free slots")
         if not any_slots:
@@ -222,8 +230,15 @@ def _availability_reply(doctor, specialty, date_obj):
 
     lines = [f"Open slots on {pretty}:"]
     for doc in Doctor.objects.select_related("specialty").order_by("name"):
-        slots = get_available_slots(doc, date_obj)
-        lines.append(f"\u2022 {doc.name} ({doc.specialty.name}): {len(slots)} free")
+        remaining_spots = get_slot_remaining_spots(doc, date_obj)
+        spots_total = sum(remaining_spots.values())
+        slot_count = len(remaining_spots)
+        spot_word = "spot" if spots_total == 1 else "spots"
+        slot_word = "slot" if slot_count == 1 else "slots"
+        lines.append(
+            f"\u2022 {doc.name} \u2014 {spots_total} {spot_word} open "
+            f"across {slot_count} {slot_word}"
+        )
     lines.append("Name a doctor or specialty to see the times. You can also open /book/ to book.")
     return {"reply": "\n".join(lines), "booking_url": "/book/"}
 

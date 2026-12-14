@@ -1,5 +1,4 @@
 from django.db import models
-from django.db.models import Q
 from django.core.validators import RegexValidator
 from clinic.models import Doctor
 
@@ -19,15 +18,6 @@ class Appointment(models.Model):
     date = models.DateField()
     time_slot = models.CharField(max_length=5)  # e.g., "09:00"
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='Confirmed')
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=['doctor', 'date', 'time_slot'],
-                condition=Q(status='Confirmed'),
-                name='unique_confirmed_slot'
-            )
-        ]
 
     def __str__(self):
         return f"{self.patient_name} - Dr. {self.doctor.name} on {self.date} at {self.time_slot}"

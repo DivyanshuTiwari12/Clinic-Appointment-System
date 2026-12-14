@@ -360,6 +360,18 @@ h1, h2, h3 {
     color: var(--white);
 }
 
+.slot-pill.slot-low {
+    border-color: #d97706;
+    color: #92400e;
+    background: #fffbeb;
+}
+
+.slot-pill.slot-low.is-selected {
+    background: var(--teal);
+    border-color: var(--teal);
+    color: var(--white);
+}
+
 .hint {
     color: var(--muted);
     font-size: 0.88rem;

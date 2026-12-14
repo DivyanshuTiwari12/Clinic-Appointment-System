@@ -67,6 +67,19 @@ class ChatbotEngineTests(TestCase):
         self.assertIn("Dr. Meera Kulkarni", result["reply"])
         self.assertTrue(result["booking_url"].startswith("/book/?doctor="))
 
+    def test_doctor_free_slots_show_remaining_spots(self):
+        # Book 1 of 4 spots at 09:00 for tomorrow.
+        self.make_booking()
+        reply = get_reply("Is Dr. Sharma free tomorrow?")["reply"]
+
+        self.assertIn("09:00 (3 spots left)", reply)
+        self.assertIn("10:00 (4 spots left)", reply)
+
+    def test_all_doctors_availability_shows_total_spots(self):
+        reply = get_reply("Who is free tomorrow?")["reply"]
+
+        self.assertIn("24 spots open across 6 slots", reply)
+
     def test_invalid_date_asks_for_format(self):
         reply = get_reply("Who is free on 2026-13-40?")["reply"]
 

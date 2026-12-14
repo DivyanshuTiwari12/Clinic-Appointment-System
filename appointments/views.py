@@ -9,12 +9,13 @@ from django.utils import timezone
 from clinic.models import Doctor
 
 from .models import Appointment
-from .utils import get_available_slots
+from .utils import MAX_BOOKINGS_PER_SLOT, cleanup_past_appointments, get_available_slots, get_slot_remaining_spots
 
 PHONE_PATTERN = re.compile(r"^\d{10}$")
 
 
 def book(request):
+    cleanup_past_appointments()
     doctors = Doctor.objects.select_related("specialty").order_by("name")
     today = timezone.localdate()
 
@@ -56,27 +57,57 @@ def book(request):
         if not errors:
             available = get_available_slots(doctor, date_obj)
             if time_slot not in available:
-                errors["time_slot"] = "That slot was just taken, please pick another."
+                confirmed_count = Appointment.objects.filter(
+                    doctor=doctor,
+                    date=date_obj,
+                    time_slot=time_slot,
+                    status="Confirmed",
+                ).count()
+                if confirmed_count >= MAX_BOOKINGS_PER_SLOT:
+                    errors["time_slot"] = (
+                        "That slot is now full (max 4 patients), "
+                        "please pick another."
+                    )
+                else:
+                    errors["time_slot"] = "That slot was just taken, please pick another."
 
         if not errors:
             try:
                 with transaction.atomic():
-                    appointment = Appointment.objects.create(
-                        doctor=doctor,
-                        patient_name=patient_name,
-                        patient_email=patient_email,
-                        patient_phone=patient_phone,
+                    # Lock the doctor row so two requests cannot both
+                    # pass the count check at the same time.
+                    locked_doctor = Doctor.objects.select_for_update().get(
+                        pk=doctor.pk
+                    )
+                    confirmed_count = Appointment.objects.filter(
+                        doctor=locked_doctor,
                         date=date_obj,
                         time_slot=time_slot,
-                    )
+                        status="Confirmed",
+                    ).count()
+                    if confirmed_count >= MAX_BOOKINGS_PER_SLOT:
+                        errors["time_slot"] = (
+                            "That slot is now full (max 4 patients), "
+                            "please pick another."
+                        )
+                    else:
+                        appointment = Appointment.objects.create(
+                            doctor=locked_doctor,
+                            patient_name=patient_name,
+                            patient_email=patient_email,
+                            patient_phone=patient_phone,
+                            date=date_obj,
+                            time_slot=time_slot,
+                        )
             except IntegrityError:
                 errors["time_slot"] = "That slot was just taken, please pick another."
             else:
-                return render(
-                    request,
-                    "appointments/book.html",
-                    {"doctors": doctors, "today": today, "appointment": appointment},
-                )
+                if not errors:
+                    return render(
+                        request,
+                        "appointments/book.html",
+                        {"doctors": doctors, "today": today, "appointment": appointment},
+                    )
 
         context = {
             "doctors": doctors,
@@ -133,4 +164,18 @@ def slots_api(request):
     except ValueError:
         return JsonResponse({"error": "Invalid date. Use YYYY-MM-DD."}, status=400)
 
-    return JsonResponse({"slots": get_available_slots(doctor, date_obj)})
+    remaining_spots = get_slot_remaining_spots(doctor, date_obj)
+    slot_details = [
+        {
+            "time": time,
+            "remaining": remaining,
+            "label": (
+                f"{time} (1 spot left)"
+                if remaining == 1
+                else f"{time} ({remaining} spots left)"
+            ),
+        }
+        for time, remaining in remaining_spots.items()
+    ]
+
+    return JsonResponse({"slots": list(remaining_spots.keys()), "slot_details": slot_details})
