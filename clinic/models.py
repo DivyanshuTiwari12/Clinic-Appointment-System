@@ -17,6 +17,12 @@ class Doctor(models.Model):
     end_hour = models.IntegerField(default=17)
     consultation_fee = models.DecimalField(max_digits=8, decimal_places=2)
 
+    @property
+    def initials(self):
+        parts = self.name.split()
+        letters = [part[0] for part in parts if part and not part.endswith(".")]
+        return "".join(letters[:2]).upper()
+
     def __str__(self):
         return self.name
 

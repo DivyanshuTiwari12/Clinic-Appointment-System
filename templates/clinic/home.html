@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}City Care Clinic &middot; Book a Doctor{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <div class="container hero-inner">
+        <h1>Expert care, booked in a minute</h1>
+        <p>Meet our specialists, choose a treatment and reserve your consultation slot online.</p>
+        <a class="btn btn-primary" href="/book/">Book Appointment</a>
+        <a class="btn btn-ghost" href="#doctors">Browse Doctors</a>
+    </div>
+</section>
+
+<section class="section" id="doctors">
+    <div class="container">
+        <h2>Our Doctors</h2>
+        <div class="filter-bar" role="group" aria-label="Filter doctors by specialty">
+            <button type="button" class="filter-btn is-active" data-specialty="all">All</button>
+            {% for specialty in specialties %}
+            <button type="button" class="filter-btn" data-specialty="{{ specialty.id }}">{{ specialty.name }}</button>
+            {% endfor %}
+        </div>
+
+        <div class="card-grid" id="doctor-grid">
+            {% for doctor in doctors %}
+            <article class="card doctor-card" data-specialty="{{ doctor.specialty_id }}">
+                <div class="doctor-photo">
+                    <span class="avatar-initials" aria-hidden="true">{{ doctor.initials }}</span>
+                    {% if doctor.photo %}
+                    <img src="{{ doctor.photo.url }}" alt="Photo of {{ doctor.name }}"
+                         onerror="this.style.display='none';">
+                    {% endif %}
+                </div>
+                <div class="card-body">
+                    <span class="badge">{{ doctor.specialty.name }}</span>
+                    <h3>{{ doctor.name }}</h3>
+                    <p class="bio">{{ doctor.bio }}</p>
+                    <p class="meta">
+                        <span class="hours">
+                            {{ doctor.start_hour|stringformat:"02d" }}:00 &ndash; {{ doctor.end_hour|stringformat:"02d" }}:00
+                        </span>
+                        <span class="fee">&#8377;{{ doctor.consultation_fee|floatformat:0|intcomma }}</span>
+                    </p>
+                    <a class="btn btn-primary" href="/book/?doctor={{ doctor.id }}">Book Now</a>
+                </div>
+            </article>
+            {% empty %}
+            <p>No doctors are listed yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<section class="section section-alt" id="treatments">
+    <div class="container">
+        <h2>Treatments</h2>
+        <div class="card-grid">
+            {% for treatment in treatments %}
+            <article class="card treatment-card">
+                <div class="card-body">
+                    <span class="badge">{{ treatment.specialty.name }}</span>
+                    <h3>{{ treatment.name }}</h3>
+                    <p class="bio">{{ treatment.description }}</p>
+                    <p class="meta">
+                        <span class="hours">{{ treatment.duration_minutes }} min</span>
+                        <span class="fee">&#8377;{{ treatment.price|floatformat:0|intcomma }}</span>
+                    </p>
+                </div>
+            </article>
+            {% empty %}
+            <p>No treatments are listed yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    (function () {
+        var buttons = document.querySelectorAll(".filter-btn");
+        var cards = document.querySelectorAll("#doctor-grid .doctor-card");
+
+        function applyFilter(specialty) {
+            cards.forEach(function (card) {
+                var show = specialty === "all" || card.dataset.specialty === specialty;
+                card.style.display = show ? "" : "none";
+            });
+        }
+
+        buttons.forEach(function (button) {
+            button.addEventListener("click", function () {
+                buttons.forEach(function (other) {
+                    other.classList.remove("is-active");
+                });
+                button.classList.add("is-active");
+                applyFilter(button.dataset.specialty);
+            });
+        });
+    })();
+</script>
+{% endblock %}
