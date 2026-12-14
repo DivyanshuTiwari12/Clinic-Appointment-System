@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Book an Appointment &middot; City Care Clinic{% endblock %}
+
+{% block content %}
+<section class="section">
+    <div class="container narrow">
+        <h1>Book an Appointment</h1>
+
+        {% if appointment %}
+        <div class="card confirm-card">
+            <h2>Appointment confirmed</h2>
+            <p>Thank you, {{ appointment.patient_name }}. Your slot is reserved.</p>
+            <dl class="details">
+                <dt>Doctor</dt>
+                <dd>{{ appointment.doctor.name }} ({{ appointment.doctor.specialty.name }})</dd>
+                <dt>Date</dt>
+                <dd>{{ appointment.date|date:"l, j F Y" }}</dd>
+                <dt>Time</dt>
+                <dd>{{ appointment.time_slot }}</dd>
+                <dt>Consultation fee</dt>
+                <dd>&#8377;{{ appointment.doctor.consultation_fee|floatformat:0|intcomma }}</dd>
+                <dt>Phone</dt>
+                <dd>{{ appointment.patient_phone }}</dd>
+                <dt>Email</dt>
+                <dd>{{ appointment.patient_email }}</dd>
+            </dl>
+            <p>
+                <a class="btn btn-primary" href="/">Back to Home</a>
+                <a class="btn btn-ghost" href="/book/">Book another appointment</a>
+            </p>
+        </div>
+        {% else %}
+        {% if errors %}
+        <div class="alert" role="alert">
+            {% for field, message in errors.items %}
+            <p>{{ message }}</p>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <form method="post" action="/book/" class="card booking-form" novalidate>
+            {% csrf_token %}
+
+            <label for="doctor">Doctor</label>
+            <select name="doctor" id="doctor" required>
+                <option value="">Select a doctor</option>
+                {% for doctor in doctors %}
+                <option value="{{ doctor.id }}"
+                    {% if form_data.doctor == doctor.id|stringformat:"s" %}selected{% endif %}>
+                    {{ doctor.name }} &middot; {{ doctor.specialty.name }} &middot; &#8377;{{ doctor.consultation_fee|floatformat:0|intcomma }}
+                </option>
+                {% endfor %}
+            </select>
+
+            <label for="date">Date</label>
+            <input type="date" name="date" id="date" value="{{ form_data.date }}" min="{{ today|date:'Y-m-d' }}" required>
+
+            <label>Available slots</label>
+            <div id="slots" class="slot-grid" aria-live="polite">
+                <p class="hint">Select a doctor and a date to see free slots.</p>
+            </div>
+            <input type="hidden" name="time_slot" id="time_slot" value="{{ form_data.time_slot|default:'' }}">
+            <p id="selected-slot" class="hint"></p>
+
+            <label for="patient_name">Full name</label>
+            <input type="text" name="patient_name" id="patient_name" value="{{ form_data.patient_name|default:'' }}" required>
+
+            <label for="patient_email">Email</label>
+            <input type="email" name="patient_email" id="patient_email" value="{{ form_data.patient_email|default:'' }}" required>
+
+            <label for="patient_phone">Phone (10 digits)</label>
+            <input type="tel" name="patient_phone" id="patient_phone" value="{{ form_data.patient_phone|default:'' }}"
+                   inputmode="numeric" pattern="\d{10}" maxlength="10" required>
+
+            <button type="submit" class="btn btn-primary">Confirm Booking</button>
+        </form>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+{% if not appointment %}
+<script>
+    (function () {
+        var doctorSelect = document.getElementById("doctor");
+        var dateInput = document.getElementById("date");
+        var slotsBox = document.getElementById("slots");
+        var slotInput = document.getElementById("time_slot");
+        var selectedSlotText = document.getElementById("selected-slot");
+
+        function showHint(text) {
+            slotsBox.replaceChildren();
+            var p = document.createElement("p");
+            p.className = "hint";
+            p.textContent = text;
+            slotsBox.appendChild(p);
+        }
+
+        function renderSlots(slots) {
+            slotsBox.replaceChildren();
+            if (!slots.length) {
+                showHint("No free slots for this day. Try another date.");
+                return;
+            }
+            slots.forEach(function (slot) {
+                var pill = document.createElement("button");
+                pill.type = "button";
+                pill.className = "slot-pill";
+                pill.textContent = slot;
+                if (slot === slotInput.value) {
+                    pill.classList.add("is-selected");
+                }
+                pill.addEventListener("click", function () {
+                    slotInput.value = slot;
+                    selectedSlotText.textContent = "Selected slot: " + slot;
+                    slotsBox.querySelectorAll(".slot-pill").forEach(function (other) {
+                        other.classList.remove("is-selected");
+                    });
+                    pill.classList.add("is-selected");
+                });
+                slotsBox.appendChild(pill);
+            });
+        }
+
+        function loadSlots() {
+            var doctorId = doctorSelect.value;
+            var date = dateInput.value;
+            if (!doctorId || !date) {
+                slotInput.value = "";
+                selectedSlotText.textContent = "";
+                showHint("Select a doctor and a date to see free slots.");
+                return;
+            }
+            showHint("Loading slots...");
+            fetch("/book/api/slots/?doctor_id=" + encodeURIComponent(doctorId) +
+                  "&date=" + encodeURIComponent(date))
+                .then(function (response) {
+                    return response.json().then(function (body) {
+                        return { ok: response.ok, body: body };
+                    });
+                })
+                .then(function (result) {
+                    if (!result.ok) {
+                        showHint(result.body.error || "Could not load slots.");
+                        return;
+                    }
+                    renderSlots(result.body.slots || []);
+                })
+                .catch(function () {
+                    showHint("Could not load slots. Please try again.");
+                });
+        }
+
+        doctorSelect.addEventListener("change", loadSlots);
+        dateInput.addEventListener("change", loadSlots);
+        loadSlots();
+    })();
+</script>
+{% endif %}
+{% endblock %}

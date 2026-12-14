@@ -292,3 +292,111 @@ h1, h2, h3 {
         gap: 0.25rem;
     }
 }
+
+/* Booking page */
+.narrow {
+    max-width: 640px;
+}
+
+.booking-form {
+    padding: 1.5rem;
+    gap: 0.35rem;
+}
+
+.booking-form label {
+    font-weight: 600;
+    font-size: 0.92rem;
+    margin-top: 0.75rem;
+}
+
+.booking-form input,
+.booking-form select {
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font: inherit;
+    background: var(--white);
+    color: var(--ink);
+}
+
+.booking-form input:focus,
+.booking-form select:focus {
+    outline: 2px solid var(--teal);
+    outline-offset: 1px;
+}
+
+.booking-form .btn {
+    margin-top: 1.25rem;
+    align-self: flex-start;
+}
+
+.slot-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    align-items: center;
+}
+
+.slot-pill {
+    border: 1px solid var(--line);
+    background: var(--white);
+    color: var(--ink);
+    padding: 0.4rem 0.9rem;
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: 0.9rem;
+}
+
+.slot-pill:hover {
+    border-color: var(--teal);
+    color: var(--teal);
+}
+
+.slot-pill.is-selected {
+    background: var(--teal);
+    border-color: var(--teal);
+    color: var(--white);
+}
+
+.hint {
+    color: var(--muted);
+    font-size: 0.88rem;
+    margin: 0;
+}
+
+.alert {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+    border-radius: var(--radius);
+    padding: 0.9rem 1.1rem;
+    margin-bottom: 1rem;
+}
+
+.alert p {
+    margin: 0.15rem 0;
+}
+
+.confirm-card {
+    padding: 1.5rem;
+    gap: 0.5rem;
+}
+
+.details {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.35rem 1rem;
+    margin: 1rem 0;
+}
+
+.details dt {
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.details dd {
+    margin: 0;
+    font-weight: 600;
+}
