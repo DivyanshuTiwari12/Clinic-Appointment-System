@@ -23,6 +23,7 @@ from django.conf.urls.static import static
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("", include("appointments.urls")),
+    path("", include("chatbot.urls")),
     path("", include("clinic.urls")),
 ]
 

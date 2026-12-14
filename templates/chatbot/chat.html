@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+
+{% block title %}Chat Assistant &middot; City Care Clinic{% endblock %}
+
+{% block content %}
+<section class="section">
+    <div class="container narrow">
+        <h1>Chat Assistant</h1>
+        <p class="hint">Ask about free slots, doctors, fees or treatments.</p>
+
+        <div class="chat-card">
+            <div id="chat-log" class="chat-log" aria-live="polite">
+                <div class="bubble bot">
+                    <p>Hello! I am the clinic assistant. Ask me about free slots, doctors, fees or treatments.</p>
+                </div>
+            </div>
+            <div id="typing" class="bubble bot typing" hidden>
+                <span></span><span></span><span></span>
+            </div>
+
+            <div class="chips" id="chips">
+                <button type="button" class="chip">Who is free today?</button>
+                <button type="button" class="chip">What are Dr. Sharma's working hours?</button>
+                <button type="button" class="chip">What is the cost of an ECG?</button>
+                <button type="button" class="chip">Which doctors do you have?</button>
+            </div>
+
+            <form id="chat-form" class="chat-form" autocomplete="off">
+                {% csrf_token %}
+                <input type="text" id="chat-input" name="message" maxlength="500"
+                       placeholder="Type your question..." aria-label="Your message">
+                <button type="submit" class="btn btn-primary">Send</button>
+            </form>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    (function () {
+        var log = document.getElementById("chat-log");
+        var form = document.getElementById("chat-form");
+        var input = document.getElementById("chat-input");
+        var typing = document.getElementById("typing");
+        var csrfToken = form.querySelector("input[name='csrfmiddlewaretoken']").value;
+
+        function addBubble(text, sender) {
+            var bubble = document.createElement("div");
+            bubble.className = "bubble " + sender;
+            var p = document.createElement("p");
+            p.textContent = text;
+            bubble.appendChild(p);
+            log.appendChild(bubble);
+            log.scrollTop = log.scrollHeight;
+            return bubble;
+        }
+
+        function addBookingButton(bubble, url) {
+            var link = document.createElement("a");
+            link.className = "btn btn-primary";
+            link.href = url;
+            link.textContent = "Book Now";
+            bubble.appendChild(link);
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function sendMessage(message) {
+            addBubble(message, "user");
+            typing.hidden = false;
+            log.scrollTop = log.scrollHeight;
+
+            fetch("/chat/api/ask/", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrfToken
+                },
+                body: JSON.stringify({ message: message })
+            })
+                .then(function (response) {
+                    return response.json().then(function (body) {
+                        return { ok: response.ok, body: body };
+                    });
+                })
+                .then(function (result) {
+                    typing.hidden = true;
+                    if (!result.ok) {
+                        addBubble(result.body.error || "Something went wrong. Please try again.", "bot");
+                        return;
+                    }
+                    var bubble = addBubble(result.body.reply || "", "bot");
+                    if (result.body.booking_url) {
+                        addBookingButton(bubble, result.body.booking_url);
+                    }
+                })
+                .catch(function () {
+                    typing.hidden = true;
+                    addBubble("I could not reach the server. Please try again.", "bot");
+                });
+        }
+
+        form.addEventListener("submit", function (event) {
+            event.preventDefault();
+            var message = input.value.trim();
+            if (!message) {
+                return;
+            }
+            input.value = "";
+            sendMessage(message);
+        });
+
+        document.querySelectorAll("#chips .chip").forEach(function (chip) {
+            chip.addEventListener("click", function () {
+                sendMessage(chip.textContent);
+            });
+        });
+    })();
+</script>
+{% endblock %}
