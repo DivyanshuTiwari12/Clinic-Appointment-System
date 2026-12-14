@@ -1,7 +1,12 @@
 import json
+from datetime import timedelta
 
 from django.core.management import call_command
 from django.test import TestCase
+from django.utils import timezone
+
+from appointments.models import Appointment
+from clinic.models import Doctor
 
 from .engine import get_reply
 
@@ -66,6 +71,56 @@ class ChatbotEngineTests(TestCase):
         reply = get_reply("Who is free on 2026-13-40?")["reply"]
 
         self.assertIn("YYYY-MM-DD", reply)
+
+    def make_booking(self, **overrides):
+        data = {
+            "doctor": Doctor.objects.get(name="Dr. Aarav Sharma"),
+            "patient_name": "Rahul Mehta",
+            "patient_email": "rahul@example.com",
+            "patient_phone": "9876543210",
+            "date": timezone.localdate() + timedelta(days=1),
+            "time_slot": "09:00",
+        }
+        data.update(overrides)
+        return Appointment.objects.create(**data)
+
+    def test_booking_found_by_patient_name(self):
+        self.make_booking()
+        reply = get_reply("Rahul Mehta booking done?")["reply"]
+
+        self.assertIn("Rahul Mehta", reply)
+        self.assertIn("Dr. Aarav Sharma", reply)
+        self.assertIn("Confirmed", reply)
+
+    def test_booking_found_by_first_name_only(self):
+        self.make_booking()
+        reply = get_reply("Did Rahul book any doctor?")["reply"]
+
+        self.assertIn("Found 1 booking", reply)
+        self.assertIn("Rahul Mehta", reply)
+
+    def test_booking_found_by_phone(self):
+        self.make_booking()
+        reply = get_reply("My booking status 9876543210")["reply"]
+
+        self.assertIn("Rahul Mehta", reply)
+
+    def test_cancelled_booking_is_shown_as_cancelled(self):
+        self.make_booking(status="Cancelled")
+        reply = get_reply("Rahul Mehta booking done?")["reply"]
+
+        self.assertIn("Cancelled", reply)
+
+    def test_unknown_patient_booking_reply(self):
+        result = get_reply("Sonia Kapoor booking done?")
+
+        self.assertIn("could not find a booking", result["reply"])
+        self.assertEqual(result["booking_url"], "/book/")
+
+    def test_my_booking_without_name_asks_for_name(self):
+        reply = get_reply("Is my booking done?")["reply"]
+
+        self.assertIn("full name", reply)
 
 
 class ChatbotApiTests(TestCase):

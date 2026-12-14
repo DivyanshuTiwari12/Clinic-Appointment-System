@@ -131,10 +131,14 @@ What are Dr. Sharma's working hours?
 Show me cardiologists
 What is the cost of an ECG?
 Which treatments do you offer?
+Rahul Mehta booking done?
+Is my booking confirmed?
 Hi
 ```
 
-The engine checks intents in this order: **availability → treatments → doctors → greeting → fallback**. A doctor name you do not have returns the list of real doctors. The reply can include a **Book Now** button that pre-selects the doctor.
+You can also check a booking by the 10-digit phone number or the email used at booking.
+
+The engine checks intents in this order: **booking status → availability → treatments → doctors → greeting → fallback**. A doctor name you do not have returns the list of real doctors. The reply can include a **Book Now** button that pre-selects the doctor.
 
 ---
 

@@ -3,6 +3,7 @@ from datetime import date, timedelta
 
 from django.utils import timezone
 
+from appointments.models import Appointment
 from appointments.utils import get_available_slots
 from clinic.models import Doctor, Specialty, Treatment
 
@@ -23,6 +24,25 @@ DOCTOR_INTENT_RE = re.compile(
 GREETING_RE = re.compile(
     r"\b(hi|hello|hey|namaste|good morning|good afternoon|good evening)\b", re.I
 )
+BOOKING_RE = re.compile(r"\b(book|booked|bookings?|appointments?|reservations?)\b", re.I)
+OWN_BOOKING_RE = re.compile(r"\b(my|our|mine)\b", re.I)
+BOOKING_STATUS_RE = re.compile(
+    r"\b(done|confirm(?:ed|ation)?|cancel(?:led|ed)?|status|check|find|details?|"
+    r"exists?|happening|there)\b",
+    re.I,
+)
+EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
+PHONE_RE = re.compile(r"\b\d{10}\b")
+
+NAME_STOPWORDS = (
+    r"my|our|mine|me|i|us|we|is|are|was|were|am|be|been|do|does|did|has|have|had|"
+    r"the|a|an|any|some|there|this|that|these|those|please|pls|tell|show|find|check|"
+    r"get|give|look|up|for|of|on|at|to|with|about|from|and|or|not|no|yes|"
+    r"booking|bookings|book|booked|appointment|appointments|reservation|reservations|"
+    r"doctor|doctors|dr|done|confirm|confirmed|confirmation|status|cancel|cancelled|"
+    r"canceled|details|detail|exists|exist|happening|today|tomorrow|yesterday"
+)
+NAME_STOPWORD_RE = re.compile(rf"\b(?:{NAME_STOPWORDS})\b", re.I)
 
 SPECIALTY_PATTERNS = [
     ("Cardiology", re.compile(r"\b(heart|chest|bps?|hypertension|ecg|cardiolog\w*)\b", re.I)),
@@ -104,6 +124,68 @@ def _extract_date(text):
     if re.search(r"\btoday\b", text):
         return today, None
     return today, None
+
+
+def _patient_identifier(text, doctors):
+    """Return ("name" | "phone" | "email", value) from the message, or (None, None)."""
+    phone = PHONE_RE.search(text)
+    if phone:
+        return "phone", phone.group(0)
+    email = EMAIL_RE.search(text)
+    if email:
+        return "email", email.group(0)
+
+    cleaned = _normalize(text)
+    for doctor in doctors:
+        for token in _doctor_tokens(doctor):
+            cleaned = re.sub(rf"\b{re.escape(token)}\b", " ", cleaned)
+    cleaned = NAME_STOPWORD_RE.sub(" ", cleaned)
+    cleaned = re.sub(r"[^a-z\s]", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+
+    if len(cleaned) >= 2:
+        return "name", cleaned
+    return None, None
+
+
+def _booking_lookup(kind, value):
+    bookings = Appointment.objects.select_related(
+        "doctor", "doctor__specialty"
+    ).order_by("date", "time_slot")
+
+    if kind == "phone":
+        return bookings.filter(patient_phone=value)
+    if kind == "email":
+        return bookings.filter(patient_email__iexact=value)
+    return bookings.filter(patient_name__icontains=value)
+
+
+def _booking_reply(kind, value):
+    found = list(_booking_lookup(kind, value))
+
+    if not found:
+        label = "that phone number" if kind == "phone" else f'"{value}"'
+        return {
+            "reply": (
+                f"I could not find a booking for {label}. "
+                "Please check the spelling, or open the booking page to make a visit."
+            ),
+            "booking_url": "/book/",
+        }
+
+    count = len(found)
+    lines = [f"Found {count} booking{'s' if count != 1 else ''}:"]
+    for appt in found:
+        lines.append(
+            f"\u2022 {appt.patient_name} \u2014 {appt.doctor.name} "
+            f"({appt.doctor.specialty.name}) \u2014 {_pretty_date(appt.date)} "
+            f"at {appt.time_slot} \u2014 {appt.status}"
+        )
+
+    if all(appt.status == "Cancelled" for appt in found):
+        lines.append("All of these bookings are cancelled. You can book again on /book/.")
+
+    return {"reply": "\n".join(lines), "booking_url": None}
 
 
 def _availability_reply(doctor, specialty, date_obj):
@@ -233,40 +315,58 @@ def get_reply(message):
 
     doctor = doctors[0] if doctors else None
 
-    # 1. Availability
+    # 1. Booking status (patient lookup)
+    if BOOKING_RE.search(text):
+        kind, value = _patient_identifier(text, doctors)
+        if kind:
+            return _booking_reply(kind, value)
+        if OWN_BOOKING_RE.search(text) or BOOKING_STATUS_RE.search(text):
+            return {
+                "reply": (
+                    "Please tell me the full name you used when you booked. "
+                    "For example: \"Rahul Mehta booking done?\"\n"
+                    "You can also send the 10-digit phone number or the email from the booking."
+                ),
+                "booking_url": None,
+            }
+
+    # 2. Availability
     if AVAILABILITY_RE.search(text):
         return _availability_reply(doctor, specialty, date_obj)
 
-    # 2. Treatments
+    # 3. Treatments
     keyword_only = TREATMENT_KEYWORD_RE.search(text) and not TREATMENT_EXPLICIT_RE.search(text)
     if TREATMENT_EXPLICIT_RE.search(text) or (keyword_only and not DOCTOR_WORD_RE.search(text)):
         return _treatments_reply(specialty)
 
-    # 3. Doctors & specialists
+    # 4. Doctors & specialists
     if DOCTOR_INTENT_RE.search(text) or specialty:
         return _doctors_reply(doctor, specialty)
 
-    # 4. Greeting
+    # 5. Greeting
     if GREETING_RE.search(text):
         return {
             "reply": (
-                "Hello! I am the clinic assistant. I can show free slots, doctors, fees and treatments.\n"
+                "Hello! I am the clinic assistant. I can show free slots, doctors, fees, treatments "
+                "and booking status.\n"
                 "Try asking:\n"
                 "\u2022 Who is free today?\n"
                 "\u2022 What are Dr. Sharma's working hours?\n"
-                "\u2022 What is the cost of an ECG?"
+                "\u2022 What is the cost of an ECG?\n"
+                "\u2022 Rahul Mehta booking done?"
             ),
             "booking_url": None,
         }
 
-    # 5. Fallback
+    # 6. Fallback
     return {
         "reply": (
             "I am not sure about that. I can help with:\n"
             "\u2022 Free slots today or tomorrow\n"
             "\u2022 Doctors, specialties and fees\n"
             "\u2022 Treatments and prices\n"
-            'Try asking: "Who is free today?" or "What is the cost of an ECG?"'
+            "\u2022 Check a booking by patient name, phone or email\n"
+            'Try asking: "Who is free today?" or "Rahul Mehta booking done?"'
         ),
         "booking_url": None,
     }
