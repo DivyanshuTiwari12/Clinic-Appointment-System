@@ -21,6 +21,7 @@ staticfiles/
 .env.*
 
 # AI Agent Workflow Files (local only)
+.claude
 AGENTS.md
 CLAUDE.md
 CLAUDE.local.md
